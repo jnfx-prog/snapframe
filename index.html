@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapFrame — Seasonal Photobooth Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Creepster&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --accent: #ef4444;
+      --accent-soft: rgba(239, 68, 68, 0.16);
+      --accent-glow: rgba(239, 68, 68, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #0e0f14;
+      color: #f4f4f6;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .bg-ambient {
+      background:
+        radial-gradient(circle at 12% 12%, var(--accent-soft) 0%, transparent 42%),
+        radial-gradient(circle at 88% 82%, rgba(255, 255, 255, 0.04) 0%, transparent 40%),
+        #0e0f14;
+      transition: background 0.45s ease;
+    }
+
+    .panel {
+      background: rgba(22, 24, 32, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .control-pill {
+      transition: all 0.18s ease;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: #d4d6de;
+    }
+
+    .control-pill:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+    }
+
+    .control-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 4px 18px var(--accent-glow);
+    }
+
+    .frame-card {
+      position: relative;
+      border: 2px solid rgba(255, 255, 255, 0.09);
+      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      overflow: hidden;
+    }
+
+    .frame-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .frame-card.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft), 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 8px 24px var(--accent-glow);
+      transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.4); opacity: 0; }
+      60% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .countdown-num {
+      animation: popIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      text-shadow: 0 8px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    @keyframes flashFade {
+      0% { opacity: 0.96; }
+      100% { opacity: 0; }
+    }
+
+    .flash-active {
+      animation: flashFade 0.42s ease-out forwards;
+    }
+
+    .preview-canvas-wrap canvas {
+      max-width: 100%;
+      max-height: 500px;
+      width: auto;
+      height: auto;
+      border-radius: 12px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+    }
+
+    .mirror-video {
+      transform: scaleX(-1);
+    }
+
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+  </style>
+</head>
+<body class="bg-ambient text-zinc-100 antialiased">
+
+  <!-- Hidden file input for uploading photos -->
+  <input id="photoUploadInput" type="file" accept="image/*" multiple class="hidden" />
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-[#0e0f14]/80 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-lg" style="background: var(--accent);">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold leading-tight tracking-tight text-white sm:text-lg">SnapFrame Booth</h1>
+          <p class="hidden text-xs text-zinc-400 sm:block">Seasonal frames • High-res JPG & PNG export</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="soundToggleBtn" type="button" class="control-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium" title="Toggle shutter & countdown sound">
+          <span id="soundIcon"></span>
+          <span class="hidden sm:inline" id="soundLabel">Sound On</span>
+        </button>
+        <button id="uploadBtn" type="button" class="control-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Upload Photos</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-6">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+
+      <!-- Left Column: Camera Stage + Controls -->
+      <div class="flex flex-col gap-5 lg:col-span-7">
+
+        <!-- Camera Stage Card -->
+        <section class="panel overflow-hidden rounded-2xl p-3 sm:p-4">
+          <div class="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-zinc-950 shadow-inner">
+            <!-- Live Video -->
+            <video id="cameraVideo" autoplay playsinline muted class="h-full w-full object-cover mirror-video"></video>
+
+            <!-- Idle / Permission Prompt Overlay -->
+            <div id="cameraOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-6 text-center">
+              <div class="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 text-zinc-200 ring-1 ring-white/15">
+                <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                  <circle cx="12" cy="13" r="3"/>
+                </svg>
+              </div>
+              <h2 class="text-lg font-semibold text-white">Ready for your close-up?</h2>
+              <p id="cameraStatusText" class="mt-1 max-w-sm text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                Start your webcam for live photobooth shots, upload photos from your device, or try a demo session right away.
+              </p>
+              <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button id="enableCameraBtn" type="button" class="btn-primary rounded-full px-5 py-2.5 text-sm font-semibold">
+                  Enable Camera
+                </button>
+                <button id="demoModeBtn" type="button" class="control-pill rounded-full px-4 py-2.5 text-sm font-medium">
+                  Try Demo Shots
+                </button>
+              </div>
+            </div>
+
+            <!-- Live HUD Badges (top bar inside camera) -->
+            <div class="pointer-events-none absolute inset-x-3 top-3 flex items-center justify-between">
+              <div id="liveBadge" class="hidden items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
+                <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                <span>LIVE</span>
+              </div>
+              <div id="shotProgressBadge" class="hidden rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
+                Shot 1 of 4
+              </div>
+            </div>
+
+            <!-- Giant Countdown Overlay -->
+            <div id="countdownOverlay" class="pointer-events-none absolute inset-0 hidden items-center justify-center bg-black/30">
+              <span id="countdownText" class="countdown-num text-8xl font-extrabold tracking-tight text-white sm:text-9xl">3</span>
+            </div>
+
+            <!-- Shutter Flash Overlay -->
+            <div id="flashOverlay" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
+
+            <!-- Live Camera Quick Toggles (bottom right inside video) -->
+            <div id="cameraQuickTools" class="absolute bottom-3 right-3 hidden items-center gap-2">
+              <button id="mirrorToggleBtn" type="button" class="rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/80" title="Mirror camera preview">
+                Mirror: On
+              </button>
+              <button id="flipCameraBtn" type="button" class="hidden rounded-full bg-black/60 p-1.5 text-white backdrop-blur-md transition hover:bg-black/80" title="Switch front/back camera">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                  <path d="M3 3v5h5"/>
+                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                  <path d="M16 16h5v5"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Primary Capture Action Bar -->
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="startCaptureBtn" type="button" class="btn-primary flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                  <circle cx="12" cy="12" r="8"/>
+                </svg>
+                <span id="captureBtnText">Take 4 Shots</span>
+              </button>
+              <button id="cancelCaptureBtn" type="button" class="hidden rounded-full border border-red-400/40 bg-red-500/20 px-4 py-2.5 text-sm font-medium text-red-200 transition hover:bg-red-500/30">
+                Cancel
+              </button>
+              <button id="clearPhotosBtn" type="button" class="control-pill rounded-full px-4 py-2.5 text-sm font-medium">
+                Retake All
+              </button>
+            </div>
+
+            <!-- Filter Pills -->
+            <div class="flex items-center gap-1.5 overflow-x-auto">
+              <span class="mr-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">Tone</span>
+              <button type="button" data-filter="none" class="control-pill filter-btn active rounded-full px-2.5 py-1 text-xs font-medium">Natural</button>
+              <button type="button" data-filter="bw" class="control-pill filter-btn rounded-full px-2.5 py-1 text-xs font-medium">B&W</button>
+              <button type="button" data-filter="vintage" class="control-pill filter-btn rounded-full px-2.5 py-1 text-xs font-medium">Warm</button>
+              <button type="button" data-filter="rose" class="control-pill filter-btn rounded-full px-2.5 py-1 text-xs font-medium">Soft</button>
+            </div>
+          </div>
+
+          <!-- Individual Shot Slots (for easy retake) -->
+          <div class="mt-4 border-t border-white/10 pt-3">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-xs font-medium text-zinc-400">Captured Shots <span id="shotCountSummary" class="text-zinc-300">(0 / 4)</span></span>
+              <span class="text-[11px] text-zinc-500">Click any shot to retake it</span>
+            </div>
+            <div id="shotSlotsGrid" class="grid grid-cols-4 gap-2"></div>
+          </div>
+        </section>
+
+        <!-- Studio Settings Panel -->
+        <section class="panel rounded-2xl p-4 sm:p-5">
+          <!-- Frame Selection -->
+          <div>
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-white">1. Choose Frame Theme</h3>
+              <span id="activeFrameName" class="text-xs font-medium text-zinc-400">Christmas</span>
+            </div>
+            <div id="frameSelector" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Shots Count & Countdown Timer Row -->
+          <div class="mt-5 grid grid-cols-1 gap-5 border-t border-white/10 pt-5 sm:grid-cols-2">
+            <!-- Number of Shots -->
+            <div>
+              <h3 class="mb-2.5 text-sm font-semibold text-white">2. Number of Shots</h3>
+              <div id="shotsSelector" class="grid grid-cols-5 gap-1.5">
+                <button type="button" data-shots="1" data-layout="strip" class="control-pill shot-btn rounded-xl px-2 py-2 text-xs font-semibold">1</button>
+                <button type="button" data-shots="2" data-layout="strip" class="control-pill shot-btn rounded-xl px-2 py-2 text-xs font-semibold">2</button>
+                <button type="button" data-shots="3" data-layout="strip" class="control-pill shot-btn rounded-xl px-2 py-2 text-xs font-semibold">3</button>
+                <button type="button" data-shots="4" data-layout="strip" class="control-pill shot-btn active rounded-xl px-2 py-2 text-xs font-semibold">4 Strip</button>
+                <button type="button" data-shots="4" data-layout="grid" class="control-pill shot-btn rounded-xl px-2 py-2 text-xs font-semibold">4 Grid</button>
+              </div>
+            </div>
+
+            <!-- Countdown Timer -->
+            <div>
+              <h3 class="mb-2.5 text-sm font-semibold text-white">3. Countdown Timer</h3>
+              <div id="timerSelector" class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-timer="0" class="control-pill timer-btn rounded-xl px-2 py-2 text-xs font-semibold">Off</button>
+                <button type="button" data-timer="3" class="control-pill timer-btn active rounded-xl px-2 py-2 text-xs font-semibold">3s</button>
+                <button type="button" data-timer="5" class="control-pill timer-btn rounded-xl px-2 py-2 text-xs font-semibold">5s</button>
+                <button type="button" data-timer="10" class="control-pill timer-btn rounded-xl px-2 py-2 text-xs font-semibold">10s</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Caption & Date Stamp -->
+          <div class="mt-5 flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:items-center">
+            <div class="flex-1">
+              <label for="captionInput" class="mb-1.5 block text-xs font-medium text-zinc-400">Frame Caption</label>
+              <input id="captionInput" type="text" maxlength="36" placeholder="Leave blank for default theme title..." class="w-full rounded-xl border border-white/10 bg-black/35 px-3.5 py-2 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-white/30" />
+            </div>
+            <div class="sm:pt-5">
+              <button id="dateToggleBtn" type="button" class="control-pill active flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold sm:w-auto">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                  <line x1="16" y1="2" x2="16" y2="6"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/>
+                  <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span id="dateToggleLabel">Date Stamp: On</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Live High-Res Frame Preview & Export -->
+      <div class="flex flex-col gap-5 lg:col-span-5">
+        <section class="panel flex flex-col rounded-2xl p-4 sm:p-5 lg:sticky lg:top-20">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Live Strip Preview</h3>
+              <p id="resolutionLabel" class="text-xs text-zinc-400">Export size: 1200 × 3240 px</p>
+            </div>
+            <span class="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-zinc-200">High Quality</span>
+          </div>
+
+          <!-- Canvas Container -->
+          <div class="preview-canvas-wrap flex flex-1 items-center justify-center rounded-xl bg-black/35 p-4 ring-1 ring-white/5">
+            <canvas id="previewCanvas"></canvas>
+          </div>
+
+          <!-- Export Controls -->
+          <div class="mt-4 border-t border-white/10 pt-4">
+            <div class="mb-3 flex items-center justify-between">
+              <span class="text-xs font-medium text-zinc-400">4. Export High Quality</span>
+              <div class="flex items-center gap-1 rounded-full bg-black/40 p-0.5 text-[11px]">
+                <button type="button" data-scale="1" class="quality-btn rounded-full px-2.5 py-1 font-medium text-zinc-400 transition">HD</button>
+                <button type="button" data-scale="1.5" class="quality-btn active rounded-full bg-white/15 px-2.5 py-1 font-medium text-white transition">Ultra (1.5×)</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button id="exportPngBtn" type="button" class="btn-primary flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Save PNG</span>
+              </button>
+              <button id="exportJpgBtn" type="button" class="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/20">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Save JPG</span>
+              </button>
+            </div>
+            <p class="mt-2.5 text-center text-[11px] text-zinc-500">
+              JPG exports at 95% quality • PNG is lossless crisp resolution
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="pointer-events-none fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2"></div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. Theme Definitions
+      // ============================================================
+      const THEMES = {
+        valentines: {
+          id: 'valentines',
+          name: "Valentine's",
+          emoji: '💖',
+          accent: '#ec4899',
+          accentSoft: 'rgba(236, 72, 153, 0.18)',
+          accentGlow: 'rgba(236, 72, 153, 0.38)',
+          defaultCaption: "HAPPY VALENTINE'S DAY",
+          swatch: 'linear-gradient(135deg, #5f1136 0%, #c0266a 55%, #f9a8d4 100%)',
+          textColor: '#fff1f5',
+          subColor: '#fbcfe8',
+          slotBorder: '#fce7f3',
+          slotBg: '#3b0c21',
+        },
+        summer: {
+          id: 'summer',
+          name: 'Summer',
+          emoji: '☀️',
+          accent: '#0ea5e9',
+          accentSoft: 'rgba(14, 165, 233, 0.18)',
+          accentGlow: 'rgba(14, 165, 233, 0.38)',
+          defaultCaption: 'ENDLESS SUMMER',
+          swatch: 'linear-gradient(135deg, #0284c7 0%, #22d3ee 52%, #fb923c 100%)',
+          textColor: '#ffffff',
+          subColor: '#fef08a',
+          slotBorder: '#ffffff',
+          slotBg: '#0c4a6e',
+        },
+        halloween: {
+          id: 'halloween',
+          name: 'Halloween',
+          emoji: '🎃',
+          accent: '#f97316',
+          accentSoft: 'rgba(249, 115, 22, 0.18)',
+          accentGlow: 'rgba(249, 115, 22, 0.38)',
+          defaultCaption: 'SPOOKY NIGHTS',
+          swatch: 'linear-gradient(135deg, #160a24 0%, #4c1d6b 58%, #f97316 100%)',
+          textColor: '#ffedd5',
+          subColor: '#fdba74',
+          slotBorder: '#fb923c',
+          slotBg: '#12081c',
+        },
+        christmas: {
+          id: 'christmas',
+          name: 'Christmas',
+          emoji: '🎄',
+          accent: '#dc2626',
+          accentSoft: 'rgba(220, 38, 38, 0.18)',
+          accentGlow: 'rgba(220, 38, 38, 0.38)',
+          defaultCaption: 'MERRY CHRISTMAS',
+          swatch: 'linear-gradient(135deg, #0f3d2e 0%, #166534 55%, #b91c1c 100%)',
+          textColor: '#fefce8',
+          subColor: '#fde68a',
+          slotBorder: '#fef3c7',
+          slotBg: '#09241b',
+        },
+      };
+
+      const FILTERS = {
+        none: 'none',
+        bw: 'grayscale(100%) contrast(1.08)',
+        vintage: 'sepia(34%) saturate(1.15) contrast(1.04) brightness(1.02)',
+        rose: 'saturate(1.12) brightness(1.06) hue-rotate(-8deg)',
+      };
+
+      // ============================================================
+      // 2. App State
+      // ============================================================
+      const state = {
+        frame: 'christmas',
+        shots: 4,
+        layout: 'strip', // 'strip' or 'grid' (grid only for 4 shots)
+        timerSec: 3,
+        filter: 'none',
+        mirror: true,
+        showDate: true,
+        customCaption: '',
+        soundOn: true,
+        exportScale: 1.5, // 1 = HD, 1.5 = Ultra HD
+        photos: [], // Array of Image or HTMLCanvasElement
+        isCapturing: false,
+        cancelRequested: false,
+        cameraActive: false,
+        stream: null,
+        facingMode: 'user',
+        hasMultipleCameras: false,
+        audioCtx: null,
+      };
+
+      // ============================================================
+      // 3. DOM References
+      // ============================================================
+      const el = {
+        video: document.getElementById('cameraVideo'),
+        cameraOverlay: document.getElementById('cameraOverlay'),
+        cameraStatusText: document.getElementById('cameraStatusText'),
+        enableCameraBtn: document.getElementById('enableCameraBtn'),
+        demoModeBtn: document.getElementById('demoModeBtn'),
+        liveBadge: document.getElementById('liveBadge'),
+        shotProgressBadge: document.getElementById('shotProgressBadge'),
+        countdownOverlay: document.getElementById('countdownOverlay'),
+        countdownText: document.getElementById('countdownText'),
+        flashOverlay: document.getElementById('flashOverlay'),
+        cameraQuickTools: document.getElementById('cameraQuickTools'),
+        mirrorToggleBtn: document.getElementById('mirrorToggleBtn'),
+        flipCameraBtn: document.getElementById('flipCameraBtn'),
+        startCaptureBtn: document.getElementById('startCaptureBtn'),
+        captureBtnText: document.getElementById('captureBtnText'),
+        cancelCaptureBtn: document.getElementById('cancelCaptureBtn'),
+        clearPhotosBtn: document.getElementById('clearPhotosBtn'),
+        shotCountSummary: document.getElementById('shotCountSummary'),
+        shotSlotsGrid: document.getElementById('shotSlotsGrid'),
+        frameSelector: document.getElementById('frameSelector'),
+        activeFrameName: document.getElementById('activeFrameName'),
+        captionInput: document.getElementById('captionInput'),
+        dateToggleBtn: document.getElementById('dateToggleBtn'),
+        dateToggleLabel: document.getElementById('dateToggleLabel'),
+        previewCanvas: document.getElementById('previewCanvas'),
+        resolutionLabel: document.getElementById('resolutionLabel'),
+        exportPngBtn: document.getElementById('exportPngBtn'),
+        exportJpgBtn: document.getElementById('exportJpgBtn'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundIcon: document.getElementById('soundIcon'),
+        soundLabel: document.getElementById('soundLabel'),
+        uploadBtn: document.getElementById('uploadBtn'),
+        photoUploadInput: document.getElementById('photoUploadInput'),
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      // ============================================================
+      // 4. Utilities (Sound, Toast, Seeded RNG, Date)
+      // ============================================================
+      function ensureAudio() {
+        if (!state.soundOn) return null;
+        if (!state.audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) state.audioCtx = new Ctx();
+        }
+        if (state.audioCtx && state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume().catch(() => {});
+        }
+        return state.audioCtx;
+      }
+
+      function playBeep(freq = 720, duration = 0.09, vol = 0.14) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      }
+
+      function playShutterSound() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const bufferSize = Math.floor(ctx.sampleRate * 0.08);
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1800;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.28, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start();
+      }
+
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const bg =
+          type === 'error' ? 'bg-red-600/95' :
+          type === 'success' ? 'bg-emerald-600/95' :
+          'bg-zinc-900/95 border border-white/15';
+        toast.className = `pointer-events-auto rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-all duration-300 ${bg}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(8px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 2600);
+      }
+
+      function mulberry32(seed) {
+        let a = seed;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function getFormattedDate() {
+        const d = new Date();
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function updateSoundUI() {
+        el.soundLabel.textContent = state.soundOn ? 'Sound On' : 'Muted';
+        el.soundToggleBtn.classList.toggle('active', state.soundOn);
+        el.soundIcon.innerHTML = state.soundOn
+          ? `<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+          : `<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+      }
+
+      function applyThemeCSS() {
+        const theme = THEMES[state.frame];
+        document.documentElement.style.setProperty('--accent', theme.accent);
+        document.documentElement.style.setProperty('--accent-soft', theme.accentSoft);
+        document.documentElement.style.setProperty('--accent-glow', theme.accentGlow);
+        el.activeFrameName.textContent = theme.name;
+        el.captionInput.placeholder = theme.defaultCaption;
+      }
+
+      // ============================================================
+      // 5. Camera Handling
+      // ============================================================
+      async function checkCameraDevices() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoInputs = devices.filter(d => d.kind === 'videoinput');
+          state.hasMultipleCameras = videoInputs.length > 1;
+          el.flipCameraBtn.classList.toggle('hidden', !state.hasMultipleCameras);
+        } catch (_) {}
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          el.cameraStatusText.textContent = 'Webcam is unavailable in this browser view. You can upload photos or try Demo Shots instead!';
+          showToast('Camera unavailable — try Upload or Demo Shots', 'error');
+          return false;
+        }
+        try {
+          if (state.stream) {
+            state.stream.getTracks().forEach(t => t.stop());
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: state.facingMode,
+              width: { ideal: 1280 },
+              height: { ideal: 960 },
+            },
+            audio: false,
+          });
+          state.stream = stream;
+          state.cameraActive = true;
+          el.video.srcObject = stream;
+          el.video.classList.toggle('mirror-video', state.mirror && state.facingMode === 'user');
+          el.video.style.filter = FILTERS[state.filter];
+          el.cameraOverlay.classList.add('hidden');
+          el.liveBadge.classList.remove('hidden');
+          el.liveBadge.classList.add('flex');
+          el.cameraQuickTools.classList.remove('hidden');
+          el.cameraQuickTools.classList.add('flex');
+          await checkCameraDevices();
+          return true;
+        } catch (err) {
+          state.cameraActive = false;
+          el.cameraStatusText.textContent = 'Camera permission was blocked or no webcam was found. Upload your own photos or click "Try Demo Shots" to test every feature!';
+          showToast('Could not access camera — using fallback options', 'error');
+          return false;
+        }
+      }
+
+      function captureFrameFromVideo() {
+        const vw = el.video.videoWidth || 1280;
+        const vh = el.video.videoHeight || 960;
+        const targetRatio = 4 / 3;
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        const srcRatio = vw / vh;
+        if (srcRatio > targetRatio) {
+          sw = vh * targetRatio;
+          sx = (vw - sw) / 2;
+        } else {
+          sh = vw / targetRatio;
+          sy = (vh - sh) / 2;
+        }
+
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 768;
+        const ctx = c.getContext('2d');
+        ctx.filter = FILTERS[state.filter];
+
+        const shouldMirror = state.mirror && state.facingMode === 'user';
+        if (shouldMirror) {
+          ctx.translate(c.width, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(el.video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        return c;
+      }
+
+      // Generate fun illustrated demo portrait when no webcam is active
+      function createDemoShot(index) {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 768;
+        const ctx = c.getContext('2d');
+
+        const palettes = [
+          ['#fde68a', '#fca5a5', '#f472b6'],
+          ['#bae6fd', '#a7f3d0', '#60a5fa'],
+          ['#ddd6fe', '#fbcfe8', '#c084fc'],
+          ['#fed7aa', '#fde047', '#fb7185'],
+        ];
+        const pal = palettes[index % palettes.length];
+        const g = ctx.createLinearGradient(0, 0, c.width, c.height);
+        g.addColorStop(0, pal[0]);
+        g.addColorStop(0.55, pal[1]);
+        g.addColorStop(1, pal[2]);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        // Soft studio bokeh circles
+        const rng = mulberry32(42 + index * 101);
+        for (let i = 0; i < 14; i++) {
+          ctx.beginPath();
+          ctx.arc(rng() * c.width, rng() * c.height, 40 + rng() * 110, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          ctx.fill();
+        }
+
+        // Playful pose labels & friendly emoji illustration
+        const poses = ['😎', '✌️', '🥳', '💖'];
+        const captions = ['STRIKE A POSE!', 'BESTIES!', 'CHEERS!', 'BIG SMILE!'];
+
+        // Subtle circle frame behind emoji
+        ctx.beginPath();
+        ctx.arc(c.width / 2, c.height / 2 - 20, 170, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.42)';
+        ctx.fill();
+
+        ctx.font = '210px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(poses[index % poses.length], c.width / 2, c.height / 2 - 12);
+
+        ctx.font = '700 44px Inter, sans-serif';
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.78)';
+        ctx.fillText(captions[index % captions.length], c.width / 2, c.height - 96);
+
+        ctx.font = '600 24px Inter, sans-serif';
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.45)';
+        ctx.fillText(`DEMO SNAP #${index + 1}`, c.width / 2, c.height - 52);
+
+        if (FILTERS[state.filter] !== 'none') {
+          const out = document.createElement('canvas');
+          out.width = c.width;
+          out.height = c.height;
+          const octx = out.getContext('2d');
+          octx.filter = FILTERS[state.filter];
+          octx.drawImage(c, 0, 0);
+          return out;
+        }
+        return c;
+      }
+
+      // ============================================================
+      // 6. Countdown & Multi-Shot Capture Flow
+      // ============================================================
+      function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+      }
+
+      function triggerFlash() {
+        el.flashOverlay.classList.remove('flash-active');
+        void el.flashOverlay.offsetWidth;
+        el.flashOverlay.classList.add('flash-active');
+      }
+
+      async function runCountdown(seconds) {
+        if (seconds <= 0) return true;
+        el.countdownOverlay.classList.remove('hidden');
+        el.countdownOverlay.classList.add('flex');
+        for (let s = seconds; s >= 1; s--) {
+          if (state.cancelRequested) {
+            el.countdownOverlay.classList.add('hidden');
+            el.countdownOverlay.classList.remove('flex');
+            return false;
+          }
+          el.countdownText.textContent = String(s);
+          el.countdownText.classList.remove('countdown-num');
+          void el.countdownText.offsetWidth;
+          el.countdownText.classList.add('countdown-num');
+          playBeep(s === 1 ? 980 : 660, 0.1, 0.14);
+          await sleep(1000);
+        }
+        el.countdownOverlay.classList.add('hidden');
+        el.countdownOverlay.classList.remove('flex');
+        return !state.cancelRequested;
+      }
+
+      async function runCaptureSequence(singleSlotIndex = null) {
+        if (state.isCapturing) return;
+
+        // Ensure audio context unlocks on click
+        ensureAudio();
+
+        let useDemo = false;
+        if (!state.cameraActive) {
+          useDemo = true;
+        }
+
+        state.isCapturing = true;
+        state.cancelRequested = false;
+        el.startCaptureBtn.disabled = true;
+        el.cancelCaptureBtn.classList.remove('hidden');
+        el.shotProgressBadge.classList.remove('hidden');
+
+        const indices =
+          singleSlotIndex !== null
+            ? [singleSlotIndex]
+            : Array.from({ length: state.shots }, (_, i) => i);
+
+        for (let step = 0; step < indices.length; step++) {
+          if (state.cancelRequested) break;
+          const slotIdx = indices[step];
+          el.shotProgressBadge.textContent =
+            singleSlotIndex !== null
+              ? `Retaking Shot ${slotIdx + 1}`
+              : `Shot ${step + 1} of ${state.shots}`;
+
+          const completed = await runCountdown(state.timerSec);
+          if (!completed) break;
+
+          playShutterSound();
+          triggerFlash();
+
+          const captured = useDemo
+            ? createDemoShot(slotIdx)
+            : captureFrameFromVideo();
+
+          state.photos[slotIdx] = captured;
+          renderShotSlots();
+          renderPreview();
+
+          if (step < indices.length - 1 && !state.cancelRequested) {
+            await sleep(750);
+          }
+        }
+
+        state.isCapturing = false;
+        state.cancelRequested = false;
+        el.startCaptureBtn.disabled = false;
+        el.cancelCaptureBtn.classList.add('hidden');
+        el.shotProgressBadge.classList.add('hidden');
+        el.countdownOverlay.classList.add('hidden');
+        el.countdownOverlay.classList.remove('flex');
+
+        if (state.photos.filter(Boolean).length >= state.shots) {
+          showToast(useDemo ? 'Demo shots ready! Download PNG or JPG.' : 'All shots captured! Ready to download.', 'success');
+        }
+      }
+
+      // ============================================================
+      // 7. Canvas Frame Geometry & Vector Decorations
+      // ============================================================
+      function getCanvasMetrics() {
+        const isGrid = state.shots === 4 && state.layout === 'grid';
+        const pad = isGrid ? 72 : 68;
+        const gap = isGrid ? 36 : 38;
+        const headerH = 148;
+        const footerH = 190;
+        const photoW = isGrid ? 620 : 864;
+        const photoH = Math.round(photoW * 0.75); // 4:3
+
+        let cols = isGrid ? 2 : 1;
+        let rows = isGrid ? 2 : state.shots;
+
+        const baseW = pad * 2 + cols * photoW + (cols - 1) * gap;
+        const baseH = headerH + rows * photoH + (rows - 1) * gap + footerH;
+
+        const slots = [];
+        for (let i = 0; i < state.shots; i++) {
+          const r = Math.floor(i / cols);
+          const c = i % cols;
+          slots.push({
+            x: pad + c * (photoW + gap),
+            y: headerH + r * (photoH + gap),
+            w: photoW,
+            h: photoH,
+          });
+        }
+        return { baseW, baseH, pad, gap, headerH, footerH, slots, isGrid };
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawHeart(ctx, x, y, size, color, rot = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.scale(size / 24, size / 24);
+        ctx.beginPath();
+        ctx.moveTo(0, 6);
+        ctx.bezierCurveTo(0, 0, -12, -4, -12, 4);
+        ctx.bezierCurveTo(-12, 12, 0, 18, 0, 22);
+        ctx.bezierCurveTo(0, 18, 12, 12, 12, 4);
+        ctx.bezierCurveTo(12, -4, 0, 0, 0, 6);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawStar4(ctx, x, y, size, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? size : size * 0.3;
+          const a = (i * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawSnowflake(ctx, x, y, r, color, alpha = 0.7) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = Math.max(1.5, r * 0.14);
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI) / 3);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -r);
+          ctx.moveTo(0, -r * 0.55);
+          ctx.lineTo(-r * 0.28, -r * 0.78);
+          ctx.moveTo(0, -r * 0.55);
+          ctx.lineTo(r * 0.28, -r * 0.78);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function drawBat(ctx, x, y, size, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size / 40, size / 40);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.quadraticCurveTo(6, -12, 10, -5);
+        ctx.quadraticCurveTo(18, -14, 24, -4);
+        ctx.quadraticCurveTo(18, 2, 14, 8);
+        ctx.quadraticCurveTo(9, 2, 5, 8);
+        ctx.quadraticCurveTo(2, 4, 0, 8);
+        ctx.quadraticCurveTo(-2, 4, -5, 8);
+        ctx.quadraticCurveTo(-9, 2, -14, 8);
+        ctx.quadraticCurveTo(-18, 2, -24, -4);
+        ctx.quadraticCurveTo(-18, -14, -10, -5);
+        ctx.quadraticCurveTo(-6, -12, 0, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPumpkin(ctx, x, y, r) {
+        ctx.save();
+        ctx.translate(x, y);
+        // Stem
+        ctx.fillStyle = '#3f6212';
+        ctx.fillRect(-r * 0.14, -r * 1.15, r * 0.28, r * 0.42);
+        // Body lobes
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.36, 0, r * 0.52, r * 0.68, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.36, 0, r * 0.52, r * 0.68, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.48, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Glowing face
+        ctx.fillStyle = '#fef08a';
+        // Eyes
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.32, -r * 0.1);
+        ctx.lineTo(-r * 0.12, -r * 0.28);
+        ctx.lineTo(-r * 0.08, -r * 0.02);
+        ctx.closePath();
+        ctx.moveTo(r * 0.32, -r * 0.1);
+        ctx.lineTo(r * 0.12, -r * 0.28);
+        ctx.lineTo(r * 0.08, -r * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        // Grin
+        ctx.beginPath();
+        ctx.arc(0, r * 0.12, r * 0.36, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.lineTo(r * 0.16, r * 0.26);
+        ctx.lineTo(0, r * 0.38);
+        ctx.lineTo(-r * 0.16, r * 0.26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawHolly(ctx, x, y, s = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        // Leaves
+        [-0.65, 0.65].forEach(angle => {
+          ctx.save();
+          ctx.rotate(angle);
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(-16, -14, -6, -34);
+          ctx.quadraticCurveTo(0, -40, 0, -46);
+          ctx.quadraticCurveTo(0, -40, 6, -34);
+          ctx.quadraticCurveTo(16, -14, 0, 0);
+          ctx.fill();
+          ctx.strokeStyle = '#86efac';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -2);
+          ctx.lineTo(0, -34);
+          ctx.stroke();
+          ctx.restore();
+        });
+        // Berries
+        const berries = [[0, 0], [-9, 7], [9, 7]];
+        berries.forEach(([bx, by]) => {
+          ctx.beginPath();
+          ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ef4444';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(bx - 2.5, by - 2.5, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.65)';
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      function drawCobweb(ctx, cornerX, cornerY, flipX, flipY, radius) {
+        ctx.save();
+        ctx.translate(cornerX, cornerY);
+        ctx.scale(flipX, flipY);
+        ctx.strokeStyle = 'rgba(255, 237, 213, 0.28)';
+        ctx.lineWidth = 2;
+        const rays = 5;
+        for (let i = 0; i <= rays; i++) {
+          const a = (i / rays) * (Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+          ctx.stroke();
+        }
+        for (let ring = 0.28; ring <= 1; ring += 0.24) {
+          ctx.beginPath();
+          for (let i = 0; i <= rays; i++) {
+            const a = (i / rays) * (Math.PI / 2);
+            const r = radius * ring;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else {
+              const prevA = ((i - 0.5) / rays) * (Math.PI / 2);
+              const cx = Math.cos(prevA) * (r * 0.84);
+              const cy = Math.sin(prevA) * (r * 0.84);
+              ctx.quadraticCurveTo(cx, cy, px, py);
+            }
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawThemeBackground(ctx, w, h, themeId) {
+        const rng = mulberry32(2026 + themeId.charCodeAt(0) * 19);
+
+        if (themeId === 'valentines') {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#500724');
+          g.addColorStop(0.5, '#9d174d');
+          g.addColorStop(1, '#db2777');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          // Soft romantic radial glow
+          const glow = ctx.createRadialGradient(w * 0.5, h * 0.12, 40, w * 0.5, h * 0.12, w * 0.7);
+          glow.addColorStop(0, 'rgba(251, 207, 232, 0.32)');
+          glow.addColorStop(1, 'transparent');
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle patterned hearts
+          const count = Math.round(h / 78);
+          for (let i = 0; i < count; i++) {
+            const x = rng() * w;
+            const y = rng() * h;
+            const s = 14 + rng() * 28;
+            const colors = ['rgba(251,207,232,0.34)', 'rgba(244,114,182,0.36)', 'rgba(253,224,71,0.22)', 'rgba(255,255,255,0.2)'];
+            drawHeart(ctx, x, y, s, colors[i % colors.length], (rng() - 0.5) * 0.7);
+          }
+
+          // Gold sparkles
+          for (let i = 0; i < 18; i++) {
+            drawStar4(ctx, rng() * w, rng() * h, 7 + rng() * 11, 'rgba(254, 240, 138, 0.65)');
+          }
+
+          // Delicate inner frame border
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+          ctx.lineWidth = 4;
+          roundRectPath(ctx, 22, 22, w - 44, h - 44, 28);
+          ctx.stroke();
+
+          // Corner hearts
+          drawHeart(ctx, 64, 58, 34, '#fbcfe8', -0.25);
+          drawHeart(ctx, w - 64, 58, 34, '#fbcfe8', 0.25);
+
+        } else if (themeId === 'summer') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#0284c7');
+          g.addColorStop(0.55, '#06b6d4');
+          g.addColorStop(0.84, '#fdba74');
+          g.addColorStop(1, '#fb923c');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          // Radiant sun in top-left corner
+          ctx.save();
+          ctx.translate(92, 68);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.24)';
+          for (let i = 0; i < 12; i++) {
+            ctx.save();
+            ctx.rotate((i * Math.PI) / 6);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-18, -190);
+            ctx.lineTo(18, -190);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, 56, 0, Math.PI * 2);
+          ctx.fillStyle = '#fde047';
+          ctx.fill();
+          ctx.restore();
+
+          // Wavy ocean ribbon at bottom
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(0, h - 190);
+          for (let x = 0; x <= w; x += 24) {
+            ctx.lineTo(x, h - 190 + Math.sin(x * 0.018) * 18);
+          }
+          ctx.lineTo(w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(14, 116, 144, 0.28)';
+          ctx.beginPath();
+          ctx.moveTo(0, h - 148);
+          for (let x = 0; x <= w; x += 24) {
+            ctx.lineTo(x, h - 148 + Math.cos(x * 0.016) * 16);
+          }
+          ctx.lineTo(w, h);
+          ctx.lineTo(0, h);
+          ctx.closePath();
+          ctx.fill();
+
+          // Bubbly summer dots
+          for (let i = 0; i < 28; i++) {
+            ctx.beginPath();
+            ctx.arc(rng() * w, rng() * (h - 200), 6 + rng() * 16, 0, Math.PI * 2);
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(254, 240, 138, 0.35)' : 'rgba(255, 255, 255, 0.22)';
+            ctx.fill();
+          }
+
+          // Top-right white dashed sun border
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = 4;
+          ctx.setLineDash([16, 12]);
+          roundRectPath(ctx, 22, 22, w - 44, h - 44, 28);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+        } else if (themeId === 'halloween') {
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#0f051c');
+          g.addColorStop(0.55, '#2e104d');
+          g.addColorStop(1, '#5b1d12');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          // Cobwebs in top corners
+          drawCobweb(ctx, 0, 0, 1, 1, 180);
+          drawCobweb(ctx, w, 0, -1, 1, 180);
+
+          // Twinkling stars
+          for (let i = 0; i < 36; i++) {
+            const x = rng() * w;
+            const y = rng() * h;
+            drawStar4(ctx, x, y, 4 + rng() * 8, i % 3 === 0 ? '#fdba74' : 'rgba(255,255,255,0.55)');
+          }
+
+          // Crescent moon
+          ctx.save();
+          ctx.translate(w - 92, 68);
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath();
+          ctx.arc(0, 0, 38, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#1b092f';
+          ctx.beginPath();
+          ctx.arc(16, -8, 32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Flying bats
+          drawBat(ctx, w * 0.24, 68, 52, '#09030f');
+          drawBat(ctx, w * 0.34, 48, 34, '#09030f');
+          drawBat(ctx, w * 0.72, 86, 38, '#09030f');
+
+          // Glowing orange inner border
+          ctx.strokeStyle = 'rgba(249, 115, 22, 0.58)';
+          ctx.lineWidth = 4;
+          roundRectPath(ctx, 22, 22, w - 44, h - 44, 24);
+          ctx.stroke();
+
+          // Jack-o'-lanterns flanking footer
+          drawPumpkin(ctx, 96, h - 98, 42);
+          drawPumpkin(ctx, w - 96, h - 98, 42);
+
+        } else {
+          // Christmas
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#062c20');
+          g.addColorStop(0.6, '#14532d');
+          g.addColorStop(1, '#7f1d1d');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle gold inner border
+          ctx.strokeStyle = 'rgba(253, 230, 138, 0.52)';
+          ctx.lineWidth = 4;
+          roundRectPath(ctx, 22, 22, w - 44, h - 44, 24);
+          ctx.stroke();
+
+          // Falling snowflakes
+          const snowCount = Math.round(h / 72);
+          for (let i = 0; i < snowCount; i++) {
+            drawSnowflake(ctx, rng() * w, rng() * h, 10 + rng() * 20, '#ffffff', 0.28 + rng() * 0.42);
+          }
+
+          // String of warm glowing fairy lights across top
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 34);
+          for (let x = 0; x <= w; x += 20) {
+            ctx.lineTo(x, 34 + Math.sin((x / w) * Math.PI * 3) * 14);
+          }
+          ctx.stroke();
+
+          const bulbColors = ['#fde047', '#ef4444', '#4ade80', '#ffffff', '#f59e0b'];
+          const bulbCount = Math.floor(w / 72);
+          for (let i = 0; i <= bulbCount; i++) {
+            const bx = (i / bulbCount) * (w - 60) + 30;
+            const by = 40 + Math.sin((bx / w) * Math.PI * 3) * 14;
+            const col = bulbColors[i % bulbColors.length];
+            const radGrad = ctx.createRadialGradient(bx, by, 2, bx, by, 26);
+            radGrad.addColorStop(0, col);
+            radGrad.addColorStop(1, 'transparent');
+            ctx.fillStyle = radGrad;
+            ctx.beginPath();
+            ctx.arc(bx, by, 26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Holly clusters flanking footer
+          drawHolly(ctx, 88, h - 88, 1.05);
+          drawHolly(ctx, w - 88, h - 88, 1.05);
+        }
+      }
+
+      function drawPhotoCover(ctx, img, x, y, w, h) {
+        const iw = img.width || img.naturalWidth || w;
+        const ih = img.height || img.naturalHeight || h;
+        const targetRatio = w / h;
+        const srcRatio = iw / ih;
+        let sx = 0, sy = 0, sw = iw, sh = ih;
+        if (srcRatio > targetRatio) {
+          sw = ih * targetRatio;
+          sx = (iw - sw) / 2;
+        } else {
+          sh = iw / targetRatio;
+          sy = (ih - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+      }
+
+      function renderCompositeToCanvas(canvas, scale = 1) {
+        const theme = THEMES[state.frame];
+        const { baseW, baseH, slots } = getCanvasMetrics();
+
+        canvas.width = Math.round(baseW * scale);
+        canvas.height = Math.round(baseH * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        ctx.scale(scale, scale);
+
+        // 1. Background & vector decorations
+        drawThemeBackground(ctx, baseW, baseH, state.frame);
+
+        // 2. Top mini brand badge
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.font = '600 22px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`SNAPFRAME STUDIO`, baseW / 2, 96);
+
+        // 3. Draw Photo Slots
+        slots.forEach((slot, i) => {
+          // Drop shadow behind each photo frame
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.38)';
+          ctx.shadowBlur = 22;
+          ctx.shadowOffsetY = 8;
+          roundRectPath(ctx, slot.x - 10, slot.y - 10, slot.w + 20, slot.h + 20, 18);
+          ctx.fillStyle = theme.slotBorder;
+          ctx.fill();
+          ctx.restore();
+
+          // Clip photo interior
+          ctx.save();
+          roundRectPath(ctx, slot.x, slot.y, slot.w, slot.h, 12);
+          ctx.clip();
+
+          const photo = state.photos[i];
+          if (photo) {
+            drawPhotoCover(ctx, photo, slot.x, slot.y, slot.w, slot.h);
+          } else {
+            ctx.fillStyle = theme.slotBg;
+            ctx.fillRect(slot.x, slot.y, slot.w, slot.h);
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.font = '700 42px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`SHOT ${i + 1}`, slot.x + slot.w / 2, slot.y + slot.h / 2 - 14);
+            ctx.font = '500 22px Inter, sans-serif';
+            ctx.fillStyle = 'rgba(255,255,255,0.16)';
+            ctx.fillText('Ready to capture', slot.x + slot.w / 2, slot.y + slot.h / 2 + 28);
+          }
+          ctx.restore();
+        });
+
+        // 4. Footer Caption & Date
+        const caption = (state.customCaption || '').trim() || theme.defaultCaption;
+        const footerCenterY = baseH - 96;
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = theme.textColor;
+
+        if (state.frame === 'valentines') {
+          ctx.font = 'italic 700 46px "Playfair Display", Georgia, serif';
+        } else if (state.frame === 'halloween') {
+          ctx.font = '400 54px Creepster, Georgia, serif';
+        } else if (state.frame === 'christmas') {
+          ctx.font = '700 48px "Playfair Display", Georgia, serif';
+        } else {
+          ctx.font = '800 46px Inter, sans-serif';
+        }
+
+        const captionY = state.showDate ? footerCenterY - 16 : footerCenterY + 2;
+        ctx.fillText(caption, baseW / 2, captionY, baseW - 220);
+
+        if (state.showDate) {
+          ctx.font = '600 24px Inter, sans-serif';
+          ctx.fillStyle = theme.subColor;
+          ctx.fillText(getFormattedDate().toUpperCase(), baseW / 2, footerCenterY + 34);
+        }
+
+        ctx.restore();
+      }
+
+      function renderPreview() {
+        const { baseW, baseH } = getCanvasMetrics();
+        const exportW = Math.round(baseW * state.exportScale);
+        const exportH = Math.round(baseH * state.exportScale);
+        el.resolutionLabel.textContent = `Export size: ${exportW} × ${exportH} px`;
+
+        // Render preview at crisp 0.75× scale for silky performance
+        renderCompositeToCanvas(el.previewCanvas, 0.75);
+      }
+
+      // ============================================================
+      // 8. Export High Quality (PNG / JPG)
+      // ============================================================
+      function exportImage(format) {
+        const hasAnyPhoto = state.photos.slice(0, state.shots).some(Boolean);
+        if (!hasAnyPhoto) {
+          showToast('Take or upload at least one photo first!', 'error');
+          return;
+        }
+        const offscreen = document.createElement('canvas');
+        renderCompositeToCanvas(offscreen, state.exportScale);
+
+        const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+        const quality = format === 'jpg' ? 0.95 : undefined;
+        const filename = `snapframe-${state.frame}-${state.shots}${state.layout === 'grid' ? 'grid' : 'strip'}-${Date.now()}.${format}`;
+
+        offscreen.toBlob((blob) => {
+          if (!blob) {
+            showToast('Could not generate export file.', 'error');
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          showToast(`Saved ${format.toUpperCase()} (${offscreen.width}×${offscreen.height} px)!`, 'success');
+        }, mime, quality);
+      }
+
+      // ============================================================
+      // 9. UI Rendering Helpers
+      // ============================================================
+      function renderFrameSelector() {
+        el.frameSelector.innerHTML = '';
+        Object.values(THEMES).forEach(theme => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `frame-card rounded-xl p-2.5 text-left ${state.frame === theme.id ? 'active' : ''}`;
+          btn.style.background = theme.swatch;
+          btn.innerHTML = `
+            <div class="flex h-12 flex-col justify-between">
+              <span class="text-xl leading-none drop-shadow">${theme.emoji}</span>
+              <span class="text-xs font-bold text-white drop-shadow">${theme.name}</span>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            state.frame = theme.id;
+            applyThemeCSS();
+            renderFrameSelector();
+            renderPreview();
+          });
+          el.frameSelector.appendChild(btn);
+        });
+      }
+
+      function renderShotSlots() {
+        el.shotSlotsGrid.innerHTML = '';
+        el.shotSlotsGrid.className = `grid gap-2 ${state.shots === 1 ? 'grid-cols-1 max-w-[140px]' : state.shots === 2 ? 'grid-cols-2' : state.shots === 3 ? 'grid-cols-3' : 'grid-cols-4'}`;
+
+        let filled = 0;
+        for (let i = 0; i < state.shots; i++) {
+          const photo = state.photos[i];
+          if (photo) filled++;
+
+          const slotBtn = document.createElement('button');
+          slotBtn.type = 'button';
+          slotBtn.className = 'group relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-white/10 bg-zinc-900 transition hover:border-white/40';
+          slotBtn.title = photo ? `Click to retake Shot ${i + 1}` : `Capture Shot ${i + 1}`;
+
+          if (photo) {
+            const thumb = document.createElement('canvas');
+            thumb.width = 240;
+            thumb.height = 180;
+            drawPhotoCover(thumb.getContext('2d'), photo, 0, 0, 240, 180);
+            thumb.className = 'h-full w-full object-cover';
+            slotBtn.appendChild(thumb);
+
+            const overlay = document.createElement('div');
+            overlay.className = 'absolute inset-0 flex items-center justify-center bg-black/55 text-[11px] font-semibold text-white opacity-0 transition group-hover:opacity-100';
+            overlay.textContent = 'Retake';
+            slotBtn.appendChild(overlay);
+          } else {
+            slotBtn.innerHTML = `<span class="text-xs font-semibold text-zinc-500">#${i + 1}</span>`;
+          }
+
+          slotBtn.addEventListener('click', () => runCaptureSequence(i));
+          el.shotSlotsGrid.appendChild(slotBtn);
+        }
+
+        el.shotCountSummary.textContent = `(${filled} / ${state.shots})`;
+        el.captureBtnText.textContent = `Take ${state.shots} ${state.shots === 1 ? 'Shot' : 'Shots'}`;
+      }
+
+      // ============================================================
+      // 10. Event Bindings
+      // ============================================================
+      el.enableCameraBtn.addEventListener('click', () => startCamera());
+
+      el.demoModeBtn.addEventListener('click', () => {
+        for (let i = 0; i < state.shots; i++) {
+          state.photos[i] = createDemoShot(i);
+        }
+        renderShotSlots();
+        renderPreview();
+        showToast('Loaded demo shots! Try switching frames or exporting.', 'success');
+      });
+
+      el.startCaptureBtn.addEventListener('click', () => runCaptureSequence(null));
+
+      el.cancelCaptureBtn.addEventListener('click', () => {
+        state.cancelRequested = true;
+      });
+
+      el.clearPhotosBtn.addEventListener('click', () => {
+        if (state.isCapturing) return;
+        state.photos = [];
+        renderShotSlots();
+        renderPreview();
+        showToast('Cleared all shots.');
+      });
+
+      el.mirrorToggleBtn.addEventListener('click', () => {
+        state.mirror = !state.mirror;
+        el.mirrorToggleBtn.textContent = `Mirror: ${state.mirror ? 'On' : 'Off'}`;
+        el.video.classList.toggle('mirror-video', state.mirror && state.facingMode === 'user');
+      });
+
+      el.flipCameraBtn.addEventListener('click', () => {
+        state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+        startCamera();
+      });
+
+      el.soundToggleBtn.addEventListener('click', () => {
+        state.soundOn = !state.soundOn;
+        updateSoundUI();
+        if (state.soundOn) playBeep(820, 0.06, 0.1);
+      });
+
+      el.uploadBtn.addEventListener('click', () => el.photoUploadInput.click());
+
+      el.photoUploadInput.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []).slice(0, state.shots);
+        if (!files.length) return;
+        let loaded = 0;
+        files.forEach((file, idx) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              state.photos[idx] = img;
+              loaded++;
+              if (loaded === files.length) {
+                renderShotSlots();
+                renderPreview();
+                showToast(`Added ${loaded} uploaded photo${loaded > 1 ? 's' : ''}!`, 'success');
+              }
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+        e.target.value = '';
+      });
+
+      document.querySelectorAll('.shot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.shot-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.shots = Number(btn.dataset.shots);
+          state.layout = btn.dataset.layout;
+          renderShotSlots();
+          renderPreview();
+        });
+      });
+
+      document.querySelectorAll('.timer-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.timer-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.timerSec = Number(btn.dataset.timer);
+        });
+      });
+
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.filter = btn.dataset.filter;
+          el.video.style.filter = FILTERS[state.filter];
+        });
+      });
+
+      document.querySelectorAll('.quality-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.quality-btn').forEach(b => {
+            b.classList.remove('active', 'bg-white/15', 'text-white');
+            b.classList.add('text-zinc-400');
+          });
+          btn.classList.add('active', 'bg-white/15', 'text-white');
+          btn.classList.remove('text-zinc-400');
+          state.exportScale = Number(btn.dataset.scale);
+          renderPreview();
+        });
+      });
+
+      el.captionInput.addEventListener('input', (e) => {
+        state.customCaption = e.target.value;
+        renderPreview();
+      });
+
+      el.dateToggleBtn.addEventListener('click', () => {
+        state.showDate = !state.showDate;
+        el.dateToggleBtn.classList.toggle('active', state.showDate);
+        el.dateToggleLabel.textContent = `Date Stamp: ${state.showDate ? 'On' : 'Off'}`;
+        renderPreview();
+      });
+
+      el.exportPngBtn.addEventListener('click', () => exportImage('png'));
+      el.exportJpgBtn.addEventListener('click', () => exportImage('jpg'));
+
+      // Spacebar shortcut to start capture
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && document.activeElement !== el.captionInput && !state.isCapturing) {
+          e.preventDefault();
+          runCaptureSequence(null);
+        }
+      });
+
+      // Initial render
+      applyThemeCSS();
+      updateSoundUI();
+      renderFrameSelector();
+      renderShotSlots();
+      renderPreview();
+
+      // Re-render once Google Fonts finish loading so Canvas serif/display titles look crisp
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => renderPreview());
+      }
+    })();
+  </script>
+</body>
+</html>
