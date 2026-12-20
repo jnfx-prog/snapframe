@@ -296,7 +296,7 @@
               <h3 class="text-sm font-semibold text-white">1. Choose Frame Theme</h3>
               <span id="activeFrameName" class="text-xs font-medium text-zinc-400">Christmas</span>
             </div>
-            <div id="frameSelector" class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div id="frameSelector" class="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               <!-- Populated by JS -->
             </div>
           </div>
@@ -464,6 +464,20 @@
           subColor: '#fde68a',
           slotBorder: '#fef3c7',
           slotBg: '#09241b',
+        },
+        newyear: {
+          id: 'newyear',
+          name: 'New Year',
+          emoji: '🎆',
+          accent: '#eab308',
+          accentSoft: 'rgba(234, 179, 8, 0.18)',
+          accentGlow: 'rgba(234, 179, 8, 0.38)',
+          defaultCaption: 'HAPPY NEW YEAR',
+          swatch: 'linear-gradient(135deg, #090d24 0%, #1e295d 52%, #ca8a04 100%)',
+          textColor: '#fef9c3',
+          subColor: '#fde047',
+          slotBorder: '#fde68a',
+          slotBg: '#0b1026',
         },
       };
 
@@ -1117,6 +1131,42 @@
         ctx.restore();
       }
 
+      function drawFirework(ctx, cx, cy, r, primary, secondary) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        const rays = 18;
+        for (let i = 0; i < rays; i++) {
+          const a = (i / rays) * Math.PI * 2;
+          const len = i % 2 === 0 ? r : r * 0.64;
+          const grad = ctx.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+          grad.addColorStop(0, 'rgba(255,255,255,0)');
+          grad.addColorStop(0.55, i % 2 === 0 ? primary : secondary);
+          grad.addColorStop(1, '#ffffff');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = i % 2 === 0 ? 3.2 : 2.1;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * (r * 0.16), Math.sin(a) * (r * 0.16));
+          ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+          ctx.stroke();
+
+          // Tip spark
+          ctx.fillStyle = i % 2 === 0 ? primary : '#fef08a';
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * len, Math.sin(a) * len, i % 2 === 0 ? 3.2 : 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Core glow
+        const core = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 0.35);
+        core.addColorStop(0, 'rgba(254, 249, 195, 0.9)');
+        core.addColorStop(1, 'transparent');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       function drawThemeBackground(ctx, w, h, themeId) {
         const rng = mulberry32(2026 + themeId.charCodeAt(0) * 19);
 
@@ -1276,7 +1326,7 @@
           drawPumpkin(ctx, 96, h - 98, 42);
           drawPumpkin(ctx, w - 96, h - 98, 42);
 
-        } else {
+        } else if (themeId === 'christmas') {
           // Christmas
           const g = ctx.createLinearGradient(0, 0, 0, h);
           g.addColorStop(0, '#062c20');
@@ -1329,6 +1379,63 @@
           // Holly clusters flanking footer
           drawHolly(ctx, 88, h - 88, 1.05);
           drawHolly(ctx, w - 88, h - 88, 1.05);
+        } else if (themeId === 'newyear') {
+          // Midnight navy to royal gold gradient
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, '#050816');
+          g.addColorStop(0.55, '#111936');
+          g.addColorStop(0.88, '#2d1f0a');
+          g.addColorStop(1, '#4a3208');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+
+          // Warm champagne glow behind footer
+          const glow = ctx.createRadialGradient(w * 0.5, h - 95, 30, w * 0.5, h - 95, w * 0.58);
+          glow.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
+          glow.addColorStop(1, 'transparent');
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, w, h);
+
+          // Art-deco double gold border
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.62)';
+          ctx.lineWidth = 4;
+          roundRectPath(ctx, 20, 20, w - 40, h - 40, 24);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.28)';
+          ctx.lineWidth = 2;
+          roundRectPath(ctx, 32, 32, w - 64, h - 64, 18);
+          ctx.stroke();
+
+          // Bursting fireworks near top corners & footer
+          drawFirework(ctx, 108, 72, 68, '#facc15', '#fb923c');
+          drawFirework(ctx, w - 108, 74, 74, '#fde047', '#e5e7eb');
+          drawFirework(ctx, 94, h - 98, 52, '#facc15', '#f59e0b');
+          drawFirework(ctx, w - 94, h - 98, 52, '#fde047', '#e5e7eb');
+
+          // Falling gold & silver confetti dots and diamonds
+          const confettiCount = Math.round(h / 46);
+          const confettiColors = ['#fde047', '#f59e0b', '#fef9c3', '#e2e8f0', '#fbbf24'];
+          for (let i = 0; i < confettiCount; i++) {
+            const cx = rng() * w;
+            const cy = rng() * h;
+            const col = confettiColors[i % confettiColors.length];
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rng() * Math.PI);
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.25 + rng() * 0.55;
+            if (i % 3 === 0) {
+              ctx.fillRect(-4, -9, 8, 18);
+            } else if (i % 3 === 1) {
+              ctx.beginPath();
+              ctx.arc(0, 0, 4 + rng() * 4, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              drawStar4(ctx, 0, 0, 6 + rng() * 9, col);
+            }
+            ctx.restore();
+          }
         }
       }
 
@@ -1415,7 +1522,7 @@
           ctx.font = 'italic 700 46px "Playfair Display", Georgia, serif';
         } else if (state.frame === 'halloween') {
           ctx.font = '400 54px Creepster, Georgia, serif';
-        } else if (state.frame === 'christmas') {
+        } else if (state.frame === 'christmas' || state.frame === 'newyear') {
           ctx.font = '700 48px "Playfair Display", Georgia, serif';
         } else {
           ctx.font = '800 46px Inter, sans-serif';
